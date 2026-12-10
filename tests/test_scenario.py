@@ -92,13 +92,13 @@ def test_every_changed_property_is_restored_at_reset(scenarios):
 
 
 def test_topics_are_the_scenarios_entity_under_the_demo_namespace(scenarios):
-    """`renewvan/demo/<entity>/<id>/<property>` has five segments, so it can never be the
-    four-segment `renewvan/<domain>/<id>/<property>` shape real consumers (the logger) act on."""
+    """`renewvan/demo/entity/<entity>/<id>/<property>` mirrors the real layout one level down
+    (hub ADR 0039), so it is never under `renewvan/entity/`, the only place the logger writes."""
     for s in scenarios:
         for tick in range(s.loop_s):
             for topic in messages_at(s, tick):
-                assert topic.startswith(f"renewvan/demo/{s.entity}/{s.id}/")
-                assert len(topic.split("/")) == 5
+                assert topic.startswith(f"renewvan/demo/entity/{s.entity}/{s.id}/")
+                assert len(topic.split("/")) == 6
 
 
 def test_values_round_trip_through_json(scenarios):
@@ -110,8 +110,11 @@ def test_values_round_trip_through_json(scenarios):
 
 def test_t0_step_overlays_initial_on_reset():
     s = Scenario("tank", "x", "d", 10, {"a": 1, "b": 2}, (Step(0, {"a": 9}), Step(5, {"b": 3})))
-    assert messages_at(s, 0) == {"renewvan/demo/tank/x/a": 9, "renewvan/demo/tank/x/b": 2}
-    assert messages_at(s, 5) == {"renewvan/demo/tank/x/b": 3}
+    assert messages_at(s, 0) == {
+        "renewvan/demo/entity/tank/x/a": 9,
+        "renewvan/demo/entity/tank/x/b": 2,
+    }
+    assert messages_at(s, 5) == {"renewvan/demo/entity/tank/x/b": 3}
     assert messages_at(s, 10) == messages_at(s, 0)
 
 
@@ -147,28 +150,30 @@ def test_fleet_start_publishes_info_as_json_and_health_as_a_bare_word():
     info = {"driver": "tank", "product": "Tank", "version": "dev"}
     fleet = a_fleet({"driver": "tank", "health": "online", "info": info})
     msgs = fleet_messages_at(fleet, 0)
-    assert msgs.info == {"renewvan/demo/tank/info": info}
-    assert msgs.health == {"renewvan/demo/tank/health": "online"}
+    assert msgs.info == {"renewvan/demo/driver/tank/info": info}
+    assert msgs.health == {"renewvan/demo/driver/tank/health": "online"}
 
 
 def test_a_driver_declared_with_no_info_publishes_only_health():
     fleet = a_fleet({"driver": "gps", "health": "online"})
     msgs = fleet_messages_at(fleet, 0)
     assert msgs.info == {}
-    assert msgs.health == {"renewvan/demo/gps/health": "online"}
+    assert msgs.health == {"renewvan/demo/driver/gps/health": "online"}
 
 
 def test_an_offline_driver_keeps_its_info():
     fleet = a_fleet({"driver": "tilt", "health": "offline", "info": {"driver": "tilt"}})
     msgs = fleet_messages_at(fleet, 0)
-    assert msgs.health == {"renewvan/demo/tilt/health": "offline"}
-    assert "renewvan/demo/tilt/info" in msgs.info
+    assert msgs.health == {"renewvan/demo/driver/tilt/health": "offline"}
+    assert "renewvan/demo/driver/tilt/info" in msgs.info
 
 
 def test_info_is_published_only_at_loop_start():
     fleet = a_fleet({"driver": "tank", "health": "online", "info": {"driver": "tank"}})
     assert fleet_messages_at(fleet, 3).info == {}
-    assert fleet_messages_at(fleet, 10).info == {"renewvan/demo/tank/info": {"driver": "tank"}}
+    assert fleet_messages_at(fleet, 10).info == {
+        "renewvan/demo/driver/tank/info": {"driver": "tank"}
+    }
 
 
 def flapping(loop_s=10):
@@ -185,7 +190,7 @@ def flapping(loop_s=10):
 
 def test_the_flapping_drivers_health_follows_its_timeline():
     fleet = flapping()
-    topic = "renewvan/demo/router/health"
+    topic = "renewvan/demo/driver/router/health"
     assert fleet_messages_at(fleet, 0).health[topic] == "online"
     assert topic not in fleet_messages_at(fleet, 3).health
     assert fleet_messages_at(fleet, 4).health == {topic: "offline"}
@@ -202,7 +207,7 @@ def test_the_flapping_drivers_health_resets_each_loop():
             "health_timeline": [{"t": 6, "health": "offline"}],
         }
     )
-    topic = "renewvan/demo/router/health"
+    topic = "renewvan/demo/driver/router/health"
     assert fleet_messages_at(fleet, 6).health == {topic: "offline"}
     assert fleet_messages_at(fleet, 10).health == {topic: "online"}
     assert fleet_messages_at(fleet, 26).health == {topic: "offline"}
@@ -212,21 +217,22 @@ def test_a_t0_health_step_overlays_the_loop_start_health():
     fleet = a_fleet(
         {"driver": "r", "health": "online", "health_timeline": [{"t": 0, "health": "offline"}]}
     )
-    assert fleet_messages_at(fleet, 10).health == {"renewvan/demo/r/health": "offline"}
+    assert fleet_messages_at(fleet, 10).health == {"renewvan/demo/driver/r/health": "offline"}
 
 
 def test_fleet_topics_are_never_an_entity_topic():
-    """An entity topic is `renewvan/demo/<entity>/<id>/<property>` (five segments). A Driver's
-    `info` and `health` have four, so no consumer can read one as an entity property."""
+    """A simulated Driver's `info` and `health` are `renewvan/demo/driver/<key>/<leaf>`, the
+    real Driver layout one level down (hub ADR 0039), never under `renewvan/demo/entity/`."""
     msgs = fleet_messages_at(load_fleet(SCENARIO_DIR), 0)
     assert msgs.info and msgs.health
     for topic in (*msgs.info, *msgs.health):
-        assert topic.startswith("renewvan/demo/") and len(topic.split("/")) == 4
+        assert topic.startswith("renewvan/demo/driver/") and len(topic.split("/")) == 5
 
 
 def test_identity_fields_are_published_retained_like_any_other_initial_property():
     """`driver` and `name` in a scenario's `initial` ride the same generic path as every other
-    property: `renewvan/demo/<entity>/<id>/driver|name`, JSON-encoded, at every loop start."""
+    property: `renewvan/demo/entity/<entity>/<id>/driver|name`, JSON-encoded, at every loop
+    start."""
     s = scenario_from_dict(
         {
             "entity": "battery",
@@ -238,13 +244,13 @@ def test_identity_fields_are_published_retained_like_any_other_initial_property(
         }
     )
     expected = {
-        "renewvan/demo/battery/wattcycle/driver": "wattcycle",
-        "renewvan/demo/battery/wattcycle/name": "WattCycle bank",
-        "renewvan/demo/battery/wattcycle/soc_pct": 80,
+        "renewvan/demo/entity/battery/wattcycle/driver": "wattcycle",
+        "renewvan/demo/entity/battery/wattcycle/name": "WattCycle bank",
+        "renewvan/demo/entity/battery/wattcycle/soc_pct": 80,
     }
     assert messages_at(s, 0) == expected
     assert messages_at(s, 10) == expected
-    assert messages_at(s, 5) == {"renewvan/demo/battery/wattcycle/soc_pct": 79}
+    assert messages_at(s, 5) == {"renewvan/demo/entity/battery/wattcycle/soc_pct": 79}
 
 
 def test_every_scenario_that_names_a_driver_names_one_in_the_fleet(scenarios):

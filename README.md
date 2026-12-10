@@ -3,9 +3,10 @@
 A simulated van on the Renewvan bus, so the dashboard (and any other consumer) can be
 developed and shown without a van, a Pi, or hardware. It replays the scenarios in
 [`scenarios/`](scenarios/) on a shared 1 Hz clock under a **separate topic root**,
-`renewvan/demo/`, so demo values never overwrite retained real state (`renewvan/<entity>/...`) and
-never reach the logger / InfluxDB (it only writes four-segment `renewvan/<entity-domain>/<id>/<prop>`
-topics; demo entity topics have five). It also publishes a simulated **Driver fleet** (each Driver's
+`renewvan/demo/`, so demo values never overwrite retained real state (`renewvan/entity/...`) and
+never reach the logger / InfluxDB (it only writes `renewvan/entity/...`). Under `demo/` it mirrors
+the real layout one level down (hub ADR 0039): `renewvan/demo/entity/...` and
+`renewvan/demo/driver/...`. It also publishes a simulated **Driver fleet** (each Driver's
 info and health) so the dashboard's Driver page has something to show. driver-demo is the
 simulator, **not a Driver** in the Renewvan glossary sense: it has no manifest or info of its own,
 and the repo keeps its `driver-demo` artifact name only for historical reasons.
@@ -24,10 +25,10 @@ Authoritative: [`hub/docs/demo-mode.md`](../hub/docs/demo-mode.md).
 |---|---|---|
 | `renewvan/demo/enabled/set` | client → driver-demo | JSON `true` / `false`, not retained: the command |
 | `renewvan/demo/enabled` | driver-demo → bus | JSON `true` / `false`, retained: the shared state every client follows |
-| `renewvan/demo/<entity>/<id>/<property>` | driver-demo → bus | `json.dumps(value)`, retained, QoS 1 (identical encoding to `renewvan/...`), only while on. Every key of a scenario's `initial` record goes out generically, so the identity fields `driver` (the owning Driver's key) and `name` are published like any other property |
+| `renewvan/demo/entity/<entity>/<id>/<property>` | driver-demo → bus | `json.dumps(value)`, retained, QoS 1 (identical encoding to `renewvan/entity/...`), only while on. Every key of a scenario's `initial` record goes out generically, so the identity fields `driver` (the owning Driver's key) and `name` are published like any other property |
 | `renewvan/demo/health` | driver-demo → bus | bare `online` / `offline` (LWT), retained: driver-demo's own last-will topic |
-| `renewvan/demo/<driver>/info` | driver-demo → bus | Driver info JSON from the fleet file, retained, only while on; absent for a Driver declared with no info |
-| `renewvan/demo/<driver>/health` | driver-demo → bus | bare `online` / `offline` per the fleet file, retained, only while on (includes `renewvan/demo/router/health`) |
+| `renewvan/demo/driver/<driver>/info` | driver-demo → bus | Driver info JSON from the fleet file, retained, only while on; absent for a Driver declared with no info |
+| `renewvan/demo/driver/<driver>/health` | driver-demo → bus | bare `online` / `offline` per the fleet file, retained, only while on (includes `renewvan/demo/driver/router/health`) |
 
 driver-demo always runs and is **idle until switched on**: one MQTT connection and a 1 Hz tick that
 publishes nothing. Any client turns the demo on or off for everyone by publishing the command.
