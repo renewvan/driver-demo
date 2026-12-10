@@ -13,6 +13,7 @@ from __future__ import annotations
 import logging
 import threading
 from collections.abc import Callable, Sequence
+from datetime import UTC, datetime
 from typing import Protocol
 
 from driver_demo.scenario import TOPIC_ROOT, Fleet, Scenario, fleet_messages_at, messages_at
@@ -28,6 +29,18 @@ class PublisherLike(Protocol):
     def publish_raw(self, topic: str, payload: str) -> None: ...
     def clear(self, topic: str) -> None: ...
     def flush(self, timeout: float = ...) -> bool: ...
+
+
+def now_fix_time() -> str:
+    """The current UTC time as a GPS `fix_time` (ISO-8601, explicit +00:00 offset)."""
+    return datetime.now(UTC).isoformat(timespec="seconds")
+
+
+def stamped(topic: str, value: object) -> object:
+    """A scenario's value as published. A GPS `fix_time` is stamped with now: clients judge a
+    position's age by it (hub ADR 0038), so the scenario's fixed dates would draw the demo van as
+    long lost."""
+    return now_fix_time() if topic.endswith("/fix_time") else value
 
 
 def parse_enabled(payload: str) -> bool | None:
@@ -149,7 +162,7 @@ class Controller:
     def _publish_tick(self, relative: int) -> None:
         for scenario in self._scenarios:
             for topic, value in messages_at(scenario, relative).items():
-                self._publisher.publish(topic, value)
+                self._publisher.publish(topic, stamped(topic, value))
                 self._published.add(topic)
         fleet = fleet_messages_at(self._fleet, relative)
         for topic, info in fleet.info.items():
