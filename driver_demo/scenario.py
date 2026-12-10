@@ -17,10 +17,12 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-# The simulated van's namespace, one level inside the real `renewvan/` root. `demo` is not an
-# entity domain, so no consumer reads it as a real entity, and the logger (exactly four segments,
-# entity domains only) drops all of it. It is the single place the root is spelled.
+# The simulated van's namespace, one level inside the real `renewvan/` root. It mirrors the real
+# layout one level down (hub ADR 0039): instances under `entity/`, the fleet under `driver/`. The
+# logger only writes `renewvan/entity/...`, so it drops all of it.
 TOPIC_ROOT = "renewvan/demo"
+ENTITY_ROOT = f"{TOPIC_ROOT}/entity"
+DRIVER_ROOT = f"{TOPIC_ROOT}/driver"
 
 
 @dataclass(frozen=True)
@@ -39,7 +41,7 @@ class Scenario:
     timeline: tuple[Step, ...]
 
     def topic(self, prop: str) -> str:
-        return f"{TOPIC_ROOT}/{self.entity}/{self.id}/{prop}"
+        return f"{ENTITY_ROOT}/{self.entity}/{self.id}/{prop}"
 
 
 def scenario_from_dict(doc: dict[str, Any]) -> Scenario:
@@ -75,7 +77,7 @@ class FleetDriver:
     health_timeline: tuple[HealthStep, ...]
 
     def topic(self, leaf: str) -> str:
-        return f"{TOPIC_ROOT}/{self.driver}/{leaf}"
+        return f"{DRIVER_ROOT}/{self.driver}/{leaf}"
 
 
 @dataclass(frozen=True)

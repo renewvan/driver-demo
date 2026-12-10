@@ -14,7 +14,7 @@ _FLEET_START = fleet_messages_at(FLEET, 0)
 FLEET_INFO = dict(_FLEET_START.info)
 FLEET_HEALTH = dict(_FLEET_START.health)
 FLEET_TOPICS = set(FLEET_INFO) | set(FLEET_HEALTH)
-ROUTER_HEALTH = "renewvan/demo/router/health"
+ROUTER_HEALTH = "renewvan/demo/driver/router/health"
 NOW = "2026-11-24T12:00:00+00:00"
 # What a client receives: the scenarios' values, with each GPS fix dated now (hub ADR 0038).
 PUBLISHED = {t: NOW if t.endswith("/fix_time") else v for t, v in INITIAL.items()}
@@ -30,7 +30,7 @@ def a_property_that_moves():
     for s in SCENARIOS:
         for step in s.timeline:
             for prop, value in step.set.items():
-                topic = f"renewvan/demo/{s.entity}/{s.id}/{prop}"
+                topic = f"renewvan/demo/entity/{s.entity}/{s.id}/{prop}"
                 if value != INITIAL[topic]:
                     return topic, INITIAL[topic], step.t
     raise AssertionError("no scenario ever changes a property")
@@ -248,7 +248,9 @@ def test_a_scenario_still_loops_after_a_wake_applied_enable():
     c.tick(100 + at)
     assert pub.json[topic] != initial
     # The moving property's own scenario loops on its own period (the heater's is longer).
-    owner = next(s for s in SCENARIOS if topic.startswith(f"renewvan/demo/{s.entity}/{s.id}/"))
+    owner = next(
+        s for s in SCENARIOS if topic.startswith(f"renewvan/demo/entity/{s.entity}/{s.id}/")
+    )
     loop = owner.loop_s
     c.tick(100 + loop)  # one full loop later: back to the initial record
     assert pub.json[topic] == initial
