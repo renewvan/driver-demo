@@ -1,5 +1,8 @@
 from pathlib import Path
 
+import pytest
+
+import driver_demo.controller as controller
 from driver_demo.controller import ENABLED_SET_TOPIC, ENABLED_TOPIC, Controller, parse_enabled
 from driver_demo.scenario import fleet_messages_at, initial_messages, load_fleet, load_scenarios
 
@@ -12,6 +15,14 @@ FLEET_INFO = dict(_FLEET_START.info)
 FLEET_HEALTH = dict(_FLEET_START.health)
 FLEET_TOPICS = set(FLEET_INFO) | set(FLEET_HEALTH)
 ROUTER_HEALTH = "renewvan/demo/router/health"
+NOW = "2026-11-24T12:00:00+00:00"
+# What a client receives: the scenarios' values, with each GPS fix dated now (hub ADR 0038).
+PUBLISHED = {t: NOW if t.endswith("/fix_time") else v for t, v in INITIAL.items()}
+
+
+@pytest.fixture(autouse=True)
+def _fixed_clock(monkeypatch):
+    monkeypatch.setattr(controller, "now_fix_time", lambda: NOW)
 
 
 def a_property_that_moves():
@@ -81,7 +92,7 @@ def test_enabling_publishes_every_initial_record():
     c.start()
     c.set_enabled(True)
     assert pub.json[ENABLED_TOPIC] is True
-    assert van(pub) == INITIAL
+    assert van(pub) == PUBLISHED
 
 
 def test_enabling_publishes_the_fleets_info_as_json_and_health_as_bare_words():
@@ -154,7 +165,7 @@ def test_restart_with_retained_enabled_true_resumes_from_the_initial_state():
     c, pub = make()
     c.start(retained_enabled=True)
     assert pub.json[ENABLED_TOPIC] is True
-    assert van(pub) == INITIAL
+    assert van(pub) == PUBLISHED
 
 
 def test_shutdown_clears_the_van_and_leaves_the_enabled_flag_for_the_next_boot():
@@ -187,7 +198,7 @@ def test_latest_queued_command_wins():
     c.on_command("true")
     c.tick(1)
     assert c.enabled
-    assert van(pub) == INITIAL
+    assert van(pub) == PUBLISHED
 
 
 def test_enabling_mid_run_starts_every_scenario_at_its_beginning():
@@ -332,3 +343,12 @@ def test_restart_with_retained_enabled_true_republishes_the_fleet():
     c.start(retained_enabled=True)
     assert {t: pub.json[t] for t in FLEET_INFO} == FLEET_INFO
     assert {t: pub.raw[t] for t in FLEET_HEALTH} == FLEET_HEALTH
+
+
+def test_a_gps_fix_is_dated_now_not_on_the_scenarios_fixed_date():
+    """Clients judge a position's age by `fix_time` (hub ADR 0038): an old date would draw the demo
+    van as long lost."""
+    c, pub = make(enabled=True)
+    fix_times = {t: v for t, v in van(pub).items() if t.endswith("/fix_time")}
+    assert fix_times
+    assert set(fix_times.values()) == {NOW}
