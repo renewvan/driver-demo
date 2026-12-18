@@ -1,0 +1,77 @@
+{
+  "entity": "camera",
+  "id": "rear",
+  "description": "A person walks past the van: motion, then a Detection that starts and ends",
+  "loop_s": 120,
+  "initial": {
+    "driver": "camera",
+    "name": "Rear camera",
+    "ip": "192.0.2.30",
+    "model": "WS01",
+    "reachable": true,
+    "stream_main": "rear_main",
+    "stream_sub": "rear_sub",
+    "stream_main_format": {
+      "video": "H264",
+      "width": 1920,
+      "height": 1080,
+      "fps": 15,
+      "audio": "PCMU"
+    },
+    "stream_sub_format": {
+      "video": "H264",
+      "width": 640,
+      "height": 360,
+      "fps": 15,
+      "audio": "PCMU"
+    },
+    "person": false,
+    "motion": false,
+    "detecting": true,
+    "last_detection": {
+      "id": "demo-1",
+      "label": "person",
+      "started_at": "2026-06-01T08:12:05+00:00",
+      "ended_at": "2026-06-01T08:12:31+00:00",
+      "snapshot": "/frigate/api/events/demo-1/snapshot.jpg",
+      "clip": "/frigate/api/events/demo-1/clip.mp4"
+    }
+  },
+  "timeline": [
+    {
+      "t": 30,
+      "set": {
+        "motion": true
+      }
+    },
+    {
+      "t": 35,
+      "set": {
+        "person": true,
+        "last_detection": {
+          "id": "demo-2",
+          "label": "person",
+          "started_at": "2026-06-01T09:40:35+00:00",
+          "ended_at": null,
+          "snapshot": "/frigate/api/events/demo-2/snapshot.jpg",
+          "clip": "/frigate/api/events/demo-2/clip.mp4"
+        }
+      }
+    },
+    {
+      "t": 60,
+      "set": {
+        "person": false,
+        "motion": false,
+        "last_detection": {
+          "id": "demo-2",
+          "label": "person",
+          "started_at": "2026-06-01T09:40:35+00:00",
+          "ended_at": "2026-06-01T09:41:00+00:00",
+          "snapshot": "/frigate/api/events/demo-2/snapshot.jpg",
+          "clip": "/frigate/api/events/demo-2/clip.mp4"
+        }
+      }
+    }
+  ]
+}
